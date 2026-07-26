@@ -197,6 +197,8 @@ def reset_pump():
         pump_state["risk_score"]         = 0.18
         pump_state["trust_score"]        = 0.92
         pump_state["dose_history"]       = []
+        pump_state["blocked_count"]      = 0
+        pump_state["attack_count"]       = 0
     emit_state()
     return jsonify({"status": "reset", "message": "Pump reset to safe state"})
 

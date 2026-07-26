@@ -25,24 +25,27 @@ import pyqtgraph as pg
 from config import PUMP_URL, MEDSHIELD_URL, DEVICE_ID, DEVICE_MAC
 
 # ─── Palette ─────────────────────────────────────────────────────────────────
-BG_MAIN  = "#050a12"
-BG_PANEL = "#0a1020"
-BG_CARD  = "#0d1525"
-BORDER   = "#1a2535"
-CYAN     = "#00c8ff"
-GREEN    = "#30ff80"
-YELLOW   = "#ffcc00"
-ORANGE   = "#ff8800"
-RED      = "#ff3030"
-MUTED    = "#607090"
-TDIM     = "#8090b0"
+# Shared with Laptop 3's dashboard (Laptop3/dashboard/index.html) so both
+# machines read as one connected product rather than two different tools:
+# same clinical-teal brand accent, same surfaces, same validated status colors.
+BG_MAIN  = "#0a0e13"   # --surface-0
+BG_PANEL = "#131a22"   # --surface-1
+BG_CARD  = "#1a232c"   # --surface-2
+BORDER   = "#232d38"
+CYAN     = "#1fb3a3"   # brand accent (was neon cyan #00c8ff)
+GREEN    = "#0ca30c"   # status: good (was acid green #30ff80)
+YELLOW   = "#fab219"   # status: warning
+ORANGE   = "#ec835a"   # status: serious
+RED      = "#d03b3b"   # status: critical
+MUTED    = "#56626c"
+TDIM     = "#8394a1"
 
 ATTACKS = [
-    ("☠  Overdose",       {"units":200, "source":"UNKNOWN_DEVICE","auth_token":"fake","source_mac":"00:00:00:00:00:FF"}, "Overdose Command (200U)"),
-    ("⚡  Rapid Repeat",  {"units":10,  "source":"CGM_SPOOFED",   "auth_token":"fake","source_mac":"AA:BB:CC:DD:EE:99"}, "Rapid Repeat Attack"),
-    ("👻  Spoof Device",  {"units":8,   "source":"CGM_001",       "auth_token":"spoof","source_mac":"AA:BB:CC:DD:EE:02"},"Device Spoofing"),
-    ("🔓  Pairing Hijack",{"units":5,   "source":"UNKNOWN_PAIR",  "auth_token":"",    "source_mac":"DE:AD:BE:EF:00:01"}, "BLE Pairing Hijack"),
-    ("🕵  Cred Theft",    {"units":95,  "source":"DrApp_A",       "auth_token":"stolen_jwt","source_mac":"AA:BB:CC:DD:EE:03"},"Stolen Credentials"),
+    ("Overdose",       {"units":200, "source":"UNKNOWN_DEVICE","auth_token":"fake","source_mac":"00:00:00:00:00:FF"}, "Overdose Command (200U)"),
+    ("Rapid Repeat",   {"units":10,  "source":"CGM_SPOOFED",   "auth_token":"fake","source_mac":"AA:BB:CC:DD:EE:99"}, "Rapid Repeat Attack"),
+    ("Spoof Device",   {"units":8,   "source":"CGM_001",       "auth_token":"spoof","source_mac":"AA:BB:CC:DD:EE:02"},"Device Spoofing"),
+    ("Pairing Hijack", {"units":5,   "source":"UNKNOWN_PAIR",  "auth_token":"",    "source_mac":"DE:AD:BE:EF:00:01"}, "BLE Pairing Hijack"),
+    ("Cred Theft",     {"units":95,  "source":"DrApp_A",       "auth_token":"stolen_jwt","source_mac":"AA:BB:CC:DD:EE:03"},"Stolen Credentials"),
 ]
 
 LAYERS = [
@@ -62,7 +65,7 @@ LAYERS = [
 # ══════════════════════════════════════════════════════════════════════════════
 class GlucoseEngine:
     def __init__(self):
-        self.current = 132.0; self.base = 132.0
+        self.current = 132.0
         self.active_insulin = 0.0
         self.history = [132.0] * 120
 
@@ -70,14 +73,15 @@ class GlucoseEngine:
         self.active_insulin += min(units, 300.0)
 
     def tick(self):
+        # No idle drift/random-walk here on purpose: self.current only ever
+        # moves via an explicit server correction (_on_flask_state) or an
+        # injected dose, so this display can never disagree with Laptop 1's
+        # own /status -- and therefore never disagrees with Laptop 3 (or
+        # anyone else) reading that same endpoint.
         if self.active_insulin > 0:
             drop = min(self.active_insulin * 0.5, 6.0)
             self.current -= drop
             self.active_insulin = max(0.0, self.active_insulin - drop * 0.8)
-        elif self.current < self.base:
-            self.current += 0.6
-        else:
-            self.current += random.uniform(-0.9, 0.9)
         self.current = max(20.0, min(380.0, self.current))
         self.history.append(self.current)
         self.history = self.history[-120:]
@@ -495,7 +499,7 @@ class PumpPatientScene(QWidget):
         elif self.blocked:
             gc = QColor(255, 50, 50, 25)
         else:
-            gc = QColor(0, 200, 255, 18)
+            gc = QColor(31, 179, 163, 18)
         p.strokePath(path, QPen(gc, 10, cap=Qt.PenCapStyle.RoundCap))
         p.strokePath(path, QPen(QColor(200,220,230,155), 4, cap=Qt.PenCapStyle.RoundCap))
         p.strokePath(path, QPen(QColor(80,120,150,95), 1.5, cap=Qt.PenCapStyle.RoundCap))
@@ -503,7 +507,7 @@ class PumpPatientScene(QWidget):
     def _particles(self, p, s, c1, c2, e):
         if self.blocked: return
         bc = (QColor(255,50,50) if self.critical else
-              QColor(255,195,0) if self.warning  else QColor(0,210,255))
+              QColor(255,195,0) if self.warning  else QColor(31,179,163))
         for pt in self.particles:
             t = max(0.0, min(1.0, pt.t))
             x, y = self._bz(t, s, c1, c2, e)
@@ -560,7 +564,7 @@ class PumpPatientScene(QWidget):
         p.setPen(QPen(QColor(140,155,170), 1))
         p.drawEllipse(QPointF(cx,cy), 4, 4)
         pa = int(55*(0.5+0.5*math.sin(self._phase)))
-        pc = QColor(255,50,50) if self.critical else QColor(0,200,255)
+        pc = QColor(255,50,50) if self.critical else QColor(31,179,163)
         for rm in [1.4,1.9,2.5]:
             r = 33*rm
             p.setPen(QPen(QColor(pc.red(),pc.green(),pc.blue(),int(pa/rm)), 1.5))
@@ -922,7 +926,7 @@ class MedShieldDashboard(QMainWindow):
         row.addStretch()
 
         # MedShield toggle
-        self._ms_btn = QPushButton("🛡 MedShield: ON")
+        self._ms_btn = QPushButton("MedShield: ON")
         self._ms_btn.setCheckable(True); self._ms_btn.setChecked(True)
         self._ms_btn.setStyleSheet(f"""
             QPushButton{{background:#003a1a;color:{GREEN};font-size:12px;
@@ -997,10 +1001,10 @@ class MedShieldDashboard(QMainWindow):
 
         qc, qcl = _card("QUICK CONTROLS")
         for txt, fn, bg, bd in [
-            ("💉 Deliver 2U Bolus",  self._bolus,  "#004488", "#0088ff"),
-            ("▶ Start Simulation",   self._start_sim, "#004020","#008040"),
-            ("⏹ Stop Simulation",    self._stop_sim,  "#2a1a00","#885500"),
-            ("↺ Reset Pump",          self._reset,  "#1e1530", "#4a3060"),
+            ("Deliver 2U Bolus",  self._bolus,  "#004488", "#0088ff"),
+            ("Start Simulation",  self._start_sim, "#004020","#008040"),
+            ("Stop Simulation",   self._stop_sim,  "#2a1a00","#885500"),
+            ("Reset Pump",        self._reset,  "#1e1530", "#4a3060"),
         ]:
             b = _btn(txt, bg=bg, border=bd, sz=11)
             b.clicked.connect(fn); qcl.addWidget(b)
@@ -1039,7 +1043,7 @@ class MedShieldDashboard(QMainWindow):
         ssl.addLayout(sr); vl.addWidget(ss)
 
         # SHAP explanation
-        sb, sbl = _card("⚡ LAST DETECTION REASON  (Explainable AI — SHAP + LIME)")
+        sb, sbl = _card("DETECTION REASONING  ·  Explainable AI (SHAP + LIME)")
         self._shap_lbl = QLabel(
             "All systems normal. No threats detected.\n"
             "Monitoring BLE + WiFi + MQTT channels.")
@@ -1073,18 +1077,18 @@ class MedShieldDashboard(QMainWindow):
                           f"border:1px solid {BORDER};}}")
         vl = QVBoxLayout(col); vl.setContentsMargins(12,12,12,12); vl.setSpacing(7)
 
-        af, afl = _card("☠  ATTACK SIMULATION  (Laptop 2 → here)")
+        af, afl = _card("ATTACK SIMULATION  ·  Laptop 2 → here")
         afl.addWidget(_lbl("Target: MedShield OFF → Laptop 1 direct", MUTED, 9))
         afl.addWidget(_lbl("Target: MedShield ON → via Laptop 3", MUTED, 9))
         for name, payload, desc in ATTACKS:
             b = _btn(name, bg="#2a0808", fg="#ff8888", border="#5a1818", sz=11)
             b.clicked.connect(lambda _, p=payload, d=desc: self._attack(p, d))
             afl.addWidget(b)
-        stop = _btn("🛑 Stop All Attacks", bg="#082808", fg=GREEN, border="#185818")
+        stop = _btn("Stop All Attacks", bg="#082808", fg=GREEN, border="#185818")
         stop.clicked.connect(self._stop_attack); afl.addWidget(stop)
         vl.addWidget(af)
 
-        lf, lfl = _card("🛡  MEDSHIELD AI — 9-LAYER PIPELINE")
+        lf, lfl = _card("DEFENSE PIPELINE  ·  9 layers")
         self._layer_ws = []
         for tag, name, tech in LAYERS:
             row = QHBoxLayout(); row.setSpacing(5)
@@ -1098,13 +1102,13 @@ class MedShieldDashboard(QMainWindow):
             nl = _lbl(name, GREEN, 10, True)
             tl = _lbl(tech, MUTED, 8)
             info.addWidget(nl); info.addWidget(tl); row.addLayout(info)
-            st = _lbl("✅", GREEN, 12, True); st.setFixedWidth(22)
+            st = _lbl("●", GREEN, 12, True); st.setFixedWidth(22)
             row.addWidget(st)
             lfl.addLayout(row)
             self._layer_ws.append((tg, nl, st))
         vl.addWidget(lf)
 
-        ff, ffl = _card("🔍 FORENSIC LOG")
+        ff, ffl = _card("FORENSIC LOG")
         self._forensic = QLabel("No incidents logged.")
         self._forensic.setStyleSheet(
             f"color:{MUTED};font-size:9px;font-family:'Courier New';"
@@ -1261,7 +1265,7 @@ class MedShieldDashboard(QMainWindow):
             src    = latest.get("source",    "?")
             units  = latest.get("units",     0)
             ts     = latest.get("timestamp", "--:--:--")
-            status = "BLOCKED" if blocked else ("ATTACK ☠" if latest.get("is_attack") else "ALLOWED")
+            status = "BLOCKED" if blocked else ("ATTACK" if latest.get("is_attack") else "ALLOWED")
             # only add if it's new (different timestamp from last we saw)
             if ts != getattr(self, "_last_cmd_ts", ""):
                 self._last_cmd_ts = ts
@@ -1285,7 +1289,7 @@ class MedShieldDashboard(QMainWindow):
         # ── banner ────────────────────────────────────────────────────────
         self._banner.show_blocked()
         self._stop_border_flash()
-        self._sys_card.setText("BLOCKED 🛡")
+        self._sys_card.setText("BLOCKED")
         self._sys_card.setStyleSheet(
             f"color:{ORANGE};font-size:16px;font-weight:bold;background:transparent;")
         self._shap_lbl.setText(reason)
@@ -1307,7 +1311,7 @@ class MedShieldDashboard(QMainWindow):
         self._start_border_flash()
 
         # ── header ────────────────────────────────────────────────────────
-        self._sys_card.setText("COMPROMISED ☠")
+        self._sys_card.setText("COMPROMISED")
         self._sys_card.setStyleSheet(
             f"color:{RED};font-size:16px;font-weight:bold;background:transparent;")
 
@@ -1315,10 +1319,10 @@ class MedShieldDashboard(QMainWindow):
         self._scene.set_state(dose, blocked=False)
 
         # ── patient status cascade ────────────────────────────────────────
-        self._pt_st.setText("WARNING ⚠")
+        self._pt_st.setText("WARNING")
         self._pt_st.setStyleSheet(
             f"color:{ORANGE};font-size:13px;font-weight:bold;background:transparent;")
-        QTimer.singleShot(900,  lambda: self._pt_st.setText("CRITICAL ☠ PATIENT AT RISK") or
+        QTimer.singleShot(900,  lambda: self._pt_st.setText("CRITICAL — PATIENT AT RISK") or
                           self._pt_st.setStyleSheet(
             f"color:{RED};font-size:13px;font-weight:bold;background:transparent;"))
 
@@ -1330,7 +1334,7 @@ class MedShieldDashboard(QMainWindow):
 
         # ── SHAP explanation ──────────────────────────────────────────────
         self._shap_lbl.setText(
-            f"⚠ ATTACK SUCCEEDED — MedShield was OFF\n"
+            f"ATTACK SUCCEEDED — MedShield was OFF\n"
             f"Source  : {src}\n"
             f"Dose    : {dose:.0f} U injected (safe max = 50U)\n"
             f"Impact  : Patient glucose will drop critically\n"
@@ -1376,7 +1380,7 @@ class MedShieldDashboard(QMainWindow):
             url = f"{PUMP_URL}/dose"
             action = "DIRECT → Laptop 1 pump"
             self._shap_lbl.setText(
-                f"⚠ No MedShield! Attack sent directly to pump.\n"
+                f"No MedShield active — attack sent directly to pump.\n"
                 f"Type: {desc}")
             self._shap_lbl.setStyleSheet(
                 f"color:{RED};font-size:11px;"
@@ -1415,26 +1419,24 @@ class MedShieldDashboard(QMainWindow):
 
     def _set_layers(self, mode="ok", triggered_layer=None):
         color = GREEN if mode == "ok" else (ORANGE if mode == "blocked" else RED)
-        icon  = "✅" if mode == "ok" else ("🛡" if mode == "blocked" else "🚨")
         for i, (tg, nl, st) in enumerate(self._layer_ws):
             # If blocked, highlight the triggered layer extra bright
             is_triggered = (mode == "blocked" and triggered_layer is not None
                             and LAYERS[i][1] == triggered_layer)
             if is_triggered:
-                lc = "#ffcc00"  # bright yellow for triggered layer
-                tg.setStyleSheet(f"color:#050a12;background:{lc};font-size:8px;"
+                tg.setStyleSheet(f"color:#050a12;background:{YELLOW};font-size:8px;"
                                  f"font-weight:bold;border-radius:4px;padding:2px 3px;")
-                nl.setStyleSheet(f"color:{lc};font-size:10px;"
+                nl.setStyleSheet(f"color:{YELLOW};font-size:10px;"
                                  f"font-weight:bold;background:transparent;")
-                st.setText("⚡")
-                st.setStyleSheet(f"color:{lc};font-size:12px;"
+                st.setText("●")
+                st.setStyleSheet(f"color:{YELLOW};font-size:12px;"
                                  f"font-weight:bold;background:transparent;")
             else:
                 tg.setStyleSheet(f"color:#050a12;background:{color};font-size:8px;"
                                  f"font-weight:bold;border-radius:4px;padding:2px 3px;")
                 nl.setStyleSheet(f"color:{color};font-size:10px;"
                                  f"font-weight:bold;background:transparent;")
-                st.setText(icon)
+                st.setText("●")
                 st.setStyleSheet(f"color:{color};font-size:12px;"
                                  f"font-weight:bold;background:transparent;")
 
@@ -1443,7 +1445,7 @@ class MedShieldDashboard(QMainWindow):
     # ─────────────────────────────────────────────────────────────────────
     def _toggle_ms(self, on):
         self.medshield_on = on
-        self._ms_btn.setText("🛡 MedShield: ON" if on else "⚠ MedShield: OFF")
+        self._ms_btn.setText("MedShield: ON" if on else "MedShield: OFF")
         self._set_layers("ok" if on else "compromised")
 
     def _bolus(self):

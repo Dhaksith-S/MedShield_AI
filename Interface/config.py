@@ -3,10 +3,18 @@ MedShield AI — Central Network Config
 Change IPs here ONLY. Everything else reads from this file.
 """
 
-# ── Laptop IPs (change these to match your actual network) ──────────────────
-PUMP_IP       = "192.168.1.10"   # Laptop 1 — this machine
-ATTACKER_IP   = "192.168.1.20"   # Laptop 2
-MEDSHIELD_IP  = "192.168.1.30"   # Laptop 3
+# ── Laptop IPs ────────────────────────────────────────────────────────────
+# Local testing default: all 3 roles run as separate processes on this one
+# machine, so every role points at localhost and only the port differs.
+PUMP_IP       = "127.0.0.1"   # Laptop 1 — this machine
+ATTACKER_IP   = "127.0.0.1"   # Laptop 2
+MEDSHIELD_IP  = "127.0.0.1"   # Laptop 3
+
+# When deploying to 3 real laptops on the same WiFi/router, replace with
+# each machine's actual IPv4 address (from `ipconfig`), e.g.:
+# PUMP_IP      = "192.168.1.10"
+# ATTACKER_IP  = "192.168.1.20"
+# MEDSHIELD_IP = "192.168.1.30"
 
 # ── Ports ───────────────────────────────────────────────────────────────────
 PUMP_PORT      = 5000
